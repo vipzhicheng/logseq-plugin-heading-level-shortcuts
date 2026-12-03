@@ -1,6 +1,8 @@
+
 import '@logseq/libs';
 
 const settingsVersion = 'v1';
+
 export const defaultSettings = {
   keyBindings: {
     1: 'mod+1',
@@ -34,39 +36,81 @@ const getSettings = (
   defaultValue: any = undefined
 ) => {
   let settings = logseq.settings;
-  const merged = Object.assign(defaultSettings, settings);
-  return key ? (merged[key] ? merged[key] : defaultValue) : merged;
+  const merged = Object.assign({}, defaultSettings, settings);
+  return key ? (merged[key] ?? defaultValue) : merged;
 };
 
 const repeat = (str: string, times: number) => {
-  return [...Array(times).keys()].reduce(prev => {
-    return prev + str;
-  }, '');
+  return [...Array(times).keys()].reduce(prev => prev + str, '');
 };
 
+// DB graph: use Logseq's native heading property
+async function setDbHeading(block: any, level: number) {
+  if (!block?.uuid) return;
+
+  const headingProperty = 'logseq.property/heading';
+
+  if (level === 0) {
+    // Remove heading formatting completely
+    await logseq.Editor.removeBlockProperty(
+      block.uuid,
+      headingProperty
+    );
+  } else {
+    // Set heading level (1–6)
+    await logseq.Editor.upsertBlockProperty(
+      block.uuid,
+      headingProperty,
+      level
+    );
+  }
+}
+
 async function setLevel(level: number) {
-  let regex = /^#{1,6}\s+/;
-  let headingSign = '#';
-  // const config = await logseq.App.getUserConfigs();
-  // if (config.preferredFormat === 'org') {
-  //   regex = /^\*{1,6}\s+/;
-  //   headingSign = '*';
-  // }
+  const isDbGraph = await logseq.App.checkCurrentIsDbGraph();
 
   const config = await logseq.App.getUserConfigs();
 
   const selected = await logseq.Editor.getSelectedBlocks();
+
+  // ------------------------------------------------
+  // DB GRAPH
+  // ------------------------------------------------
+  if (isDbGraph) {
+    if (selected && selected.length > 1) {
+      for (const block of selected) {
+        await setDbHeading(block, level);
+      }
+    } else {
+      const block = await logseq.Editor.getCurrentBlock();
+      await setDbHeading(block, level);
+    }
+
+    return;
+  }
+
+  // ------------------------------------------------
+  // FILE GRAPH (original Markdown / Org behaviour)
+  // ------------------------------------------------
+  let regex = /^#{1,6}\s+/;
+  let headingSign = '#';
+
+  if (config.preferredFormat === 'org') {
+    regex = /^\*{1,6}\s+/;
+    headingSign = '*';
+  }
+
   if (selected && selected.length > 1) {
-    for (let block of selected) {
+    for (const block of selected) {
       if (config.preferredFormat === 'org') {
         if (block?.uuid) {
-          if (level === 1) {
+          if (level > 0) {
             await logseq.Editor.upsertBlockProperty(
               block.uuid,
               'heading',
               true
             );
-          } else if (level === 0) {
+          } else {
             await logseq.Editor.upsertBlockProperty(
               block.uuid,
               'heading',
@@ -75,9 +119,10 @@ async function setLevel(level: number) {
           }
         }
       } else {
-        let content = regex.test(block.content)
+        const content = regex.test(block.content)
           ? block.content.replace(regex, '')
           : block.content;
+
         if (level > 0) {
           await logseq.Editor.updateBlock(
             block.uuid,
@@ -94,16 +139,25 @@ async function setLevel(level: number) {
     if (config.preferredFormat === 'org') {
       if (block?.uuid) {
         if (level > 0) {
-          await logseq.Editor.upsertBlockProperty(block.uuid, 'heading', level);
+          await logseq.Editor.upsertBlockProperty(
+            block.uuid,
+            'heading',
+            level
+          );
         } else {
-          await logseq.Editor.upsertBlockProperty(block.uuid, 'heading', false);
+          await logseq.Editor.upsertBlockProperty(
+            block.uuid,
+            'heading',
+            false
+          );
         }
       }
     } else {
       if (block?.uuid) {
-        let content = regex.test(block.content)
+        const content = regex.test(block.content)
           ? block.content.replace(regex, '')
           : block.content;
+
         if (level > 0) {
           await logseq.Editor.updateBlock(
             block.uuid,
@@ -119,6 +173,7 @@ async function setLevel(level: number) {
 
 async function main() {
   initSettings();
+
   const keyBindings = getSettings('keyBindings', {});
 
   for (let level of [0, 1, 2, 3, 4, 5, 6]) {
