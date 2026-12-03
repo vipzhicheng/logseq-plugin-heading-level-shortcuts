@@ -2,9 +2,11 @@
   "name": "logseq-plugin-heading-level-shortcuts",
   "version": "0.0.6",
   "license": "MIT",
-  "main": "index.html",
+  "main": "dist/index.html",
   "logseq": {
-    "icon": "./icon.png"
+    "icon": "./icon.png",
+    "id": "_1idks9sfr",
+    "supportDB": true
   },
   "scripts": {
     "build": "vite build && cp README.md LICENSE icon.png package.json dist/"

@@ -54,7 +54,7 @@ async function setLevel(level: number) {
   // }
 
   const config = await logseq.App.getUserConfigs();
-
+  const isDbGraph = await logseq.App.checkCurrentIsDbGraph();
   const selected = await logseq.Editor.getSelectedBlocks();
   if (selected && selected.length > 1) {
     for (let block of selected) {
